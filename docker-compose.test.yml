@@ -1,0 +1,54 @@
+# Lingkungan uji lokal DamnCRUD (opsional, untuk mereplikasi pipeline CI).
+#
+#   docker compose -f docker-compose.test.yml up -d
+#   SELENIUM_REMOTE_URL=http://127.0.0.1:4444 BASE_URL=http://web:8080 \
+#     pytest -v -n 5 --dist loadfile
+#
+# Berkas sumber aplikasi tidak diubah: penyesuaian host dan nama basis data
+# hanya dilakukan pada salinan di dalam container, sama seperti pada CI.
+services:
+  db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_ROOT_PASSWORD: root123
+    volumes:
+      - ./db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mariadb-admin", "ping", "-uroot", "-proot123"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    image: php:8.2-cli
+    working_dir: /app
+    volumes:
+      - ./:/src:ro
+    command:
+      - bash
+      - -c
+      - |
+        cp -r /src/. /app/
+        sed -i "s/'localhost'/'db'/; s/'badcrud'/'damncrud'/" /app/functions.php
+        docker-php-ext-install pdo_mysql
+        # output_buffering diaktifkan karena login.php memanggil session_start()
+        # setelah output HTML dikirim (lihat bagian Temuan pada TESTING.md).
+        php -d output_buffering=4096 -S 0.0.0.0:8080 -t /app
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  chrome:
+    image: selenium/standalone-chrome:latest
+    shm_size: 2gb
+    environment:
+      # standalone-chrome hanya melayani 1 sesi secara bawaan; dinaikkan agar
+      # kelima worker pytest benar-benar berjalan bersamaan.
+      SE_NODE_MAX_SESSIONS: 5
+      SE_NODE_OVERRIDE_MAX_SESSIONS: "true"
+    ports:
+      - "4444:4444"
+    depends_on:
+      - web
