@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 from selenium import webdriver
-from selenium.common.exceptions import NoAlertPresentException
+from selenium.common.exceptions import NoAlertPresentException, TimeoutException
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -56,6 +56,23 @@ class DamnCrud:
         self.driver.get(f"{BASE_URL}/{path.lstrip('/')}")
         return self
 
+    def wait_redirect_to_dashboard(self, action):
+        """Tunggu redirect ke index.php setelah submit form.
+
+        PHP mengirim header Location lalu browser memuat index.php. Pada runner
+        CI yang sibuk proses ini bisa tertinggal di belakang click(), sehingga
+        pemeriksaan current_url harus menunggu secara eksplisit. Pesan galat
+        dibuat informatif agar kegagalan mudah ditelusuri.
+        """
+        try:
+            self.wait.until(EC.url_contains("index.php"))
+        except TimeoutException:
+            raise AssertionError(
+                f"Setelah {action}, aplikasi tidak kembali ke index.php dalam "
+                f"{TIMEOUT} detik. URL terakhir: {self.driver.current_url}"
+            ) from None
+        return self
+
     def login(self, username=APP_USER, password=APP_PASS):
         self.open("login.php")
         self.wait.until(EC.visibility_of_element_located((By.ID, "inputUsername"))).clear()
@@ -63,9 +80,7 @@ class DamnCrud:
         self.driver.find_element(By.ID, "inputPassword").clear()
         self.driver.find_element(By.ID, "inputPassword").send_keys(password)
         self.driver.find_element(By.CSS_SELECTOR, "form.form-signin button[type='submit']").click()
-        # Tunggu redirect login.php -> index.php selesai sebelum caller lanjut,
-        # konsisten dengan penanganan redirect pada add_contact/update_contact.
-        self.wait.until(EC.url_contains("index.php"))
+        self.wait_redirect_to_dashboard("login")
         return self
 
     def open_dashboard(self):
@@ -120,7 +135,13 @@ class DamnCrud:
         return self.row_data(rows[0]) if rows else None
 
     # ---------- aksi CRUD ----------
-    def add_contact(self, name, email, phone, title, submit=True):
+    def add_contact(self, name, email, phone, title, submit=True, expect_redirect=True):
+        """Isi form tambah kontak.
+
+        `expect_redirect=False` dipakai oleh skenario negatif (field wajib
+        dikosongkan), karena validasi HTML5 memang menahan form sehingga
+        aplikasi tidak boleh berpindah ke index.php.
+        """
         self.open("create.php")
         self.wait.until(EC.visibility_of_element_located((By.ID, "name")))
         for field, value in (("name", name), ("email", email), ("phone", phone), ("title", title)):
@@ -130,10 +151,8 @@ class DamnCrud:
                 element.send_keys(value)
         if submit:
             self.driver.find_element(By.CSS_SELECTOR, "input[type='submit'][value='Save']").click()
-            # Server memproses INSERT lalu mengirim header Location; pada runner
-            # yang lambat (mis. GitHub Actions) current_url masih create.php
-            # sesaat setelah click(). Tunggu redirect selesai secara eksplisit.
-            self.wait.until(EC.url_contains("index.php"))
+            if expect_redirect:
+                self.wait_redirect_to_dashboard("menyimpan kontak baru")
         return self
 
     def update_contact(self, contact_id, name, email, phone, title):
@@ -144,9 +163,7 @@ class DamnCrud:
             element.clear()
             element.send_keys(value)
         self.driver.find_element(By.CSS_SELECTOR, "input[type='submit'][value='Update']").click()
-        # Sama seperti add_contact: tunggu redirect UPDATE -> index.php selesai
-        # sebelum test lanjut memeriksa current_url atau isi tabel.
-        self.wait.until(EC.url_contains("index.php"))
+        self.wait_redirect_to_dashboard("menyimpan perubahan kontak")
         return self
 
     def delete_contact_via_ui(self, keyword, confirm=True):

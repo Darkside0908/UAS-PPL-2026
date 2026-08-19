@@ -95,6 +95,11 @@ jobs:
       - name: Jalankan web server PHP
         run: |
           mkdir -p artifacts
+          # php -S bersifat single-threaded. Karena pengujian dijalankan oleh 5
+          # worker pytest secara paralel, request akan saling mengantre dan
+          # menimbulkan kegagalan intermiten. PHP_CLI_SERVER_WORKERS membuat
+          # server built-in menjalankan beberapa proses pekerja sekaligus.
+          export PHP_CLI_SERVER_WORKERS=8
           nohup php -d output_buffering=4096 -S 127.0.0.1:8080 -t . > artifacts/php-server.log 2>&1 &
           for i in $(seq 1 30); do
             if curl -sSf http://127.0.0.1:8080/login.php > /dev/null; then

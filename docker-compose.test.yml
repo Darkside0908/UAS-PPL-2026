@@ -33,7 +33,9 @@ services:
         docker-php-ext-install pdo_mysql
         # output_buffering diaktifkan karena login.php memanggil session_start()
         # setelah output HTML dikirim (lihat bagian Temuan pada TESTING.md).
-        php -d output_buffering=4096 -S 0.0.0.0:8080 -t /app
+        # php -S single-threaded; PHP_CLI_SERVER_WORKERS diperlukan agar
+        # 5 worker pytest paralel tidak saling mengantre.
+        PHP_CLI_SERVER_WORKERS=8 php -d output_buffering=4096 -S 0.0.0.0:8080 -t /app
     ports:
       - "8080:8080"
     depends_on:

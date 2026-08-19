@@ -10,8 +10,10 @@ from conftest import unique_contact
 def test_add_contact_rejects_empty_required_field(app):
     data = unique_contact()
 
-    # Langkah 1-5: isi semua field KECUALI Name, lalu klik Save
-    app.add_contact("", data["email"], data["phone"], data["title"])
+    # Langkah 1-5: isi semua field KECUALI Name, lalu klik Save.
+    # expect_redirect=False karena form justru TIDAK boleh terkirim.
+    app.add_contact("", data["email"], data["phone"], data["title"],
+                    expect_redirect=False)
 
     # Langkah 6: form tidak boleh terkirim - tetap berada di halaman create.php
     assert "create.php" in app.driver.current_url, (
