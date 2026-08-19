@@ -63,6 +63,9 @@ class DamnCrud:
         self.driver.find_element(By.ID, "inputPassword").clear()
         self.driver.find_element(By.ID, "inputPassword").send_keys(password)
         self.driver.find_element(By.CSS_SELECTOR, "form.form-signin button[type='submit']").click()
+        # Tunggu redirect login.php -> index.php selesai sebelum caller lanjut,
+        # konsisten dengan penanganan redirect pada add_contact/update_contact.
+        self.wait.until(EC.url_contains("index.php"))
         return self
 
     def open_dashboard(self):
@@ -127,6 +130,10 @@ class DamnCrud:
                 element.send_keys(value)
         if submit:
             self.driver.find_element(By.CSS_SELECTOR, "input[type='submit'][value='Save']").click()
+            # Server memproses INSERT lalu mengirim header Location; pada runner
+            # yang lambat (mis. GitHub Actions) current_url masih create.php
+            # sesaat setelah click(). Tunggu redirect selesai secara eksplisit.
+            self.wait.until(EC.url_contains("index.php"))
         return self
 
     def update_contact(self, contact_id, name, email, phone, title):
@@ -137,6 +144,9 @@ class DamnCrud:
             element.clear()
             element.send_keys(value)
         self.driver.find_element(By.CSS_SELECTOR, "input[type='submit'][value='Update']").click()
+        # Sama seperti add_contact: tunggu redirect UPDATE -> index.php selesai
+        # sebelum test lanjut memeriksa current_url atau isi tabel.
+        self.wait.until(EC.url_contains("index.php"))
         return self
 
     def delete_contact_via_ui(self, keyword, confirm=True):
